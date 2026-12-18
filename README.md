@@ -1,6 +1,6 @@
 # Cursor Flick
 
-A small Windows tray app that makes your mouse cursor easy to spot. Flick the mouse fast, for example
+A small Windows tray app that makes your mouse cursor easier to spot with rapid movement. Flick the mouse fast, for example
 over to another monitor, and for a moment the cursor grows and flashes (or turns into zebra stripes),
 then goes back to normal.
 
