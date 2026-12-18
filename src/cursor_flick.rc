@@ -1,0 +1,30 @@
+// Resources: the application manifest (1 = CREATEPROCESS_MANIFEST_RESOURCE_ID, 24 = RT_MANIFEST) and the
+// app icon (window, taskbar, tray, and the exe in Explorer). The icon is drawn by make_icon.py.
+1 24 "cursor-flick.manifest"
+1 ICON "cursor-flick.ico"
+
+#include "version.h"
+
+// What Explorer shows under Properties > Details.
+1 VERSIONINFO
+FILEVERSION APP_VERSION_NUM
+PRODUCTVERSION APP_VERSION_NUM
+FILEOS 0x40004
+FILETYPE 0x1
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "FileDescription", "Cursor Flick"
+            VALUE "FileVersion", APP_VERSION_STR
+            VALUE "ProductName", "Cursor Flick"
+            VALUE "ProductVersion", APP_VERSION_STR
+            VALUE "OriginalFilename", "cursor-flick.exe"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

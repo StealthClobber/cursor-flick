@@ -1,0 +1,15 @@
+# Your own settings and run-time files. Never commit these: cursor-flick.ini holds your settings
+# and the paths of your Windows user folder.
+cursor-flick.ini
+cursor-flick.log
+cursors/
+
+# Build output. Releases are built by GitHub Actions (.github/workflows/build.yml).
+/build/
+/dist/
+/cursor-flick.exe
+
+# This machine only: where your Zig is (see build.sh)
+.zig-path
+
+__pycache__/

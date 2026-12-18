@@ -1,0 +1,115 @@
+# Builds Cursor Flick on GitHub's own Windows machines, from the source in this repository.
+#
+# - Every push to main and every pull request: build, run the import check, keep the zip as a
+#   downloadable workflow artifact (Actions tab > the run > Artifacts).
+# - A version tag such as v1.0.0: also sign an attestation for the zip and the exe (proof they were
+#   built here, from that commit) and create a DRAFT release with the zip and its checksums.
+#   Look the draft over (add a VirusTotal link if you like), then click Publish.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: write           # create the draft release (tag builds only)
+      id-token: write           # attestation: get a signing certificate for this workflow run
+      attestations: write       # attestation: store it with the repository
+      artifact-metadata: write  # attestation: record the attested files
+    defaults:
+      run:
+        shell: bash             # Git Bash, the same shell the scripts are written for
+    steps:
+      - uses: actions/checkout@v7
+
+      # The exact compiler every release is built with. The download is checked against the SHA-256
+      # that ziglang.org publishes for it (https://ziglang.org/download/index.json).
+      - name: Install Zig 0.17.0
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'zig.zip'
+          Invoke-WebRequest 'https://ziglang.org/download/0.17.0/zig-x86_64-windows-0.17.0.zip' -OutFile $zip
+          $want = 'b5663f69581dcf391293fbf16c06cb80d81d806545ce618b4d0bab7f0eb8c428'
+          $got = (Get-FileHash $zip -Algorithm SHA256).Hash
+          if ($got -ne $want) { throw "Zig download has SHA-256 $got, ziglang.org publishes $want" }
+          Expand-Archive $zip (Join-Path $env:RUNNER_TEMP 'zig')
+          $zig = Get-ChildItem (Join-Path $env:RUNNER_TEMP 'zig') -Recurse -Filter zig.exe | Select-Object -First 1
+          Add-Content $env:GITHUB_PATH $zig.DirectoryName
+          & $zig.FullName version
+
+      - name: Check the tag matches src/version.h
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          ver=$(sed -n 's/^#define APP_VERSION_STR "\(.*\)".*/\1/p' src/version.h | tr -d '\r')
+          if [ "v$ver" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME, but src/version.h says $ver. Raise the version there first."
+            exit 1
+          fi
+
+      # build.sh + the import check + the zip + dist/SHA256SUMS.txt
+      - name: Build, check, package
+        run: bash package.sh
+
+      - name: Keep the build
+        uses: actions/upload-artifact@v7
+        with:
+          name: cursor-flick-${{ github.sha }}
+          path: |
+            dist/Cursor-Flick-*.zip
+            dist/SHA256SUMS.txt
+
+      - name: Attest the zip and the exe
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            dist/Cursor-Flick-*.zip
+            cursor-flick.exe
+
+      - name: Create the draft release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ver=${GITHUB_REF_NAME#v}
+          zip="Cursor-Flick-$ver.zip"
+          zip_sha=$(awk -v f="$zip" '$2 == f { print $1 }' dist/SHA256SUMS.txt)
+          exe_sha=$(awk '/cursor-flick\.exe$/ { print $1 }' dist/SHA256SUMS.txt)
+          zig_ver=$(zig version)
+          cat > dist/notes.md <<NOTES
+          Download **$zip**, extract it to a folder you keep, and run \`cursor-flick.exe\`. The README.txt inside explains the rest.
+
+          The app isn't code-signed, so the first time Windows shows "Windows protected your PC": click **More info**, then **Run anyway**.
+
+          ### Verify your download
+
+          | File | SHA-256 |
+          |---|---|
+          | $zip | \`$zip_sha\` |
+          | cursor-flick.exe (inside the zip) | \`$exe_sha\` |
+
+          In PowerShell, in the folder you downloaded to:
+
+          \`\`\`powershell
+          Get-FileHash .\\$zip
+          \`\`\`
+
+          Check that GitHub built it from this repository, with the [GitHub CLI](https://cli.github.com/):
+
+          \`\`\`
+          gh attestation verify $zip --repo $GITHUB_REPOSITORY
+          \`\`\`
+
+          Built by GitHub Actions from commit $GITHUB_SHA with Zig $zig_ver.
+          NOTES
+          gh release create "$GITHUB_REF_NAME" --draft --title "Cursor Flick $ver" \
+            --notes-file dist/notes.md "dist/$zip" dist/SHA256SUMS.txt
